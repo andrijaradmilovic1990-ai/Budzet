@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="sr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Proba: skeniranje računa</title>
+<style>
+:root{color-scheme:light dark;--card:light-dark(#f4f1f7,#231d2d);--line:light-dark(#e2dce8,#372f44);--dim:light-dark(#5a6273,#a0a8ba)}
+body{margin:0 auto;max-width:460px;padding:16px;font:16px/1.4 system-ui,sans-serif;background:light-dark(#fff,#16121d);color:light-dark(#11141d,#f2f4fa)}
+button,input,.btn{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%;box-sizing:border-box;margin-top:8px;display:block;text-align:center}
+.go{background:#ffd447;color:#111;font-weight:700}
+[hidden]{display:none!important}
+video{width:100%;border-radius:12px;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid button{font-size:13px;padding:14px 4px;margin:0}
+.big{font-size:40px;font-weight:700}
+.dim{color:var(--dim);font-size:13px}
+</style></head><body>
+<h3>Skeniranje računa <span class="dim">proba, ne upisuje u budžet</span></h3>
+<div id="start">
+<button class="go" id="scan">Skeniraj</button>
+<label class="btn">Slikaj QR<input type="file" accept="image/*" capture="environment" id="photo" hidden></label>
+<input id="link" placeholder="ili nalepi link s računa">
+</div>
+<video id="video" playsinline muted hidden></video>
+<button id="stop" hidden>Odustani</button>
+<p id="msg" class="dim"></p>
+<div id="out"></div>
+<div id="log" class="dim"></div>
+<button id="reset">Zaboravi sve iz probe</button>
+<script>
+const R=['Namirnice i hemija','Kafić','Cigare','Pokloni','Stvari za nas','Stvari za kuću','Lekovi','Auto i prevoz','Zdravlje','Gorivo','Odmor','Krupno za kuću','Materijal','Majstori'];
+const $=id=>document.getElementById(id), KEY='proba-racuni';
+let D={shops:{},seen:{}}; try{D=JSON.parse(localStorage.getItem(KEY))||D}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}};
+const din=v=>v.toLocaleString('sr-RS',{maximumFractionDigits:2});
+
+function parse(text){
+  const u=new URL(text.trim());
+  if(u.hostname!=='suf.purs.gov.rs') throw 0;
+  const b=Uint8Array.from(atob(u.searchParams.get('vl').replace(/ /g,'+')),c=>c.charCodeAt(0));
+  if(b.length<41||b[0]!==3) throw 0;
+  const v=new DataView(b.buffer), str=(a,z)=>String.fromCharCode(...b.slice(a,z));
+  return {shop:str(1,9), id:str(1,9)+'-'+str(9,17)+'-'+v.getUint32(17,true),
+    amount:Number(v.getBigUint64(25,true))/10000, time:new Date(Number(v.getBigUint64(33,false)))};
+}
+
+function handle(text){
+  let r; try{r=parse(text)}catch(e){$('msg').textContent='Ovo nije QR s fiskalnog računa.';return}
+  $('msg').textContent='';
+  const known=D.shops[r.shop];
+  const when=r.time.toLocaleString('sr-RS',{timeZone:'Europe/Belgrade'});
+  $('out').innerHTML=`<div class="big">${din(r.amount)}</div><div class="dim">${when} · kasa ${r.shop.replace(/[<>&]/g,'')}</div>`+
+    (D.seen[r.id]?`<p>⚠️ Ovaj račun si već upisao (${D.seen[r.id]}).</p>`:'')+
+    (known?`<p>Prepoznata kasa:</p><button class="go" id="ok">Upiši u ${known}</button><button id="other">Drugi razlog</button>`:'<p>Nova kasa. Gde ide?</p>')+
+    `<div class="grid" id="grid" ${known?'hidden':''}></div>`;
+  const put=name=>{D.shops[r.shop]=name;D.seen[r.id]=name;save();
+    $('out').innerHTML=`<p>✅ ${din(r.amount)} → ${name} (proba)</p>`;list()};
+  R.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>put(n);$('grid').append(b)});
+  if(known){$('ok').onclick=()=>put(known);$('other').onclick=()=>$('grid').hidden=false}
+}
+
+function list(){const e=Object.entries(D.shops);$('log').innerHTML=e.length?'<p>Zapamćene kase:<br>'+e.map(([k,v])=>k.replace(/[<>&]/g,'')+' → '+v).join('<br>')+'</p>':''}
+
+const detector=()=>'BarcodeDetector' in window?new BarcodeDetector({formats:['qr_code']}):null;
+let stream=null;
+function stop(){stream&&stream.getTracks().forEach(t=>t.stop());stream=null;$('video').hidden=$('stop').hidden=true;$('start').hidden=false}
+$('stop').onclick=stop;
+$('scan').onclick=async()=>{
+  const d=detector(); $('out').innerHTML=''; $('msg').textContent='';
+  if(!d){$('msg').textContent='Ovaj pregledač ne ume da skenira. Nalepi link.';return}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}})}
+  catch(e){$('msg').textContent='Kamera nije dozvoljena ili ne radi.';return}
+  const v=$('video'), mine=stream; v.srcObject=stream; v.hidden=$('stop').hidden=false; $('start').hidden=true; await v.play();
+  $('msg').textContent='Uperi u QR, drži 10–15 cm i ispravi papir.';
+  (async function loop(){
+    if(stream!==mine)return;
+    try{const c=await d.detect(v); if(c.length&&stream===mine){stop();navigator.vibrate&&navigator.vibrate(60);handle(c[0].rawValue);return}}catch(e){}
+    setTimeout(loop,150);
+  })();
+};
+$('photo').onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f)return;
+  const d=detector(); if(!d){$('msg').textContent='Ovaj pregledač ne ume da čita sliku. Nalepi link.';return}
+  try{const c=await d.detect(await createImageBitmap(f)); c.length?handle(c[0].rawValue):$('msg').textContent='Ne vidim kod. Slikaj bliže i ravnije.'}
+  catch(x){$('msg').textContent='Čitanje slike nije uspelo.'}
+};
+$('link').oninput=e=>{if(e.target.value.includes('vl=')){handle(e.target.value);e.target.value=''}};
+$('reset').onclick=()=>{D={shops:{},seen:{}};save();$('out').innerHTML='';list()};
+list();
+</script></body></html>

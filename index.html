@@ -105,7 +105,7 @@ const IC={bag:'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0',bread:'M4 13c0-5 4-7 8-7s8 2 
 const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 const n=x=>Math.round(x).toLocaleString('de-DE'),h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),num=v=>parseFloat(v)||0;
 const dt=t=>{const d=new Date(t);return d.getDate()+'.'+(d.getMonth()+1)+'.'};
-const period=()=>{const d=new Date();return d.getFullYear()*12+d.getMonth()-(d.getDate()<6?1:0)};
+const period=()=>{const d=new Date();return Math.max(2027*12,d.getFullYear()*12+d.getMonth()-(d.getDate()<6?1:0))};
 let per=period(),cur=per,view='add',q='',flt='',undo=null,F=null;
 const year=p=>Math.floor(p/12),mn=p=>M[p%12];
 const months=()=>Object.keys(D.months).map(Number).sort((a,b)=>a-b);
@@ -119,7 +119,7 @@ const plan=c=>c==='racuni'?bills().reduce((a,b)=>a+billAmt(b[0]),0):num(m().budg
 const left=c=>plan(c)-spent(c),sum=a=>a.reduce((x,c)=>x+left(c),0);
 const kasa=()=>sum([...W,...E,'racuni','stednja']);
 const free=()=>num(m().salaries.andrija)+num(m().salaries.katarina)-[...W,...E,...P,'racuni','stednja'].reduce((a,c)=>a+plan(c),0)-num(m().preneto.stednja);
-const days=()=>{const t=new Date();return Math.max(1,Math.round((new Date(year(cur),cur%12+1,6)-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5))};
+const days=()=>{const t=new Date(Math.max(Date.now(),new Date(year(cur),cur%12,6)));return Math.max(1,Math.round((new Date(year(cur),cur%12+1,6)-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5))};
 const week=()=>{let k=0;W.forEach((c,i)=>{if(spent(c)>0)k=i});while(k<3&&left(W[k])<=0)k++;return W[k]};
 const kind=d=>{const t=(d||'').toLowerCase().trim();if(!t)return'Bez razloga';if(t==='ne znam')return'Ne znam';const e=R.find(x=>x[0].toLowerCase()===t);if(e)return e[0];const y=R.find(x=>x[4].split(' ').some(w=>w&&(w.length<4?new RegExp('(^|\\s)'+w).test(t):t.includes(w))));return y?y[0]:'Ostalo'};
 const kOf=t=>{const k=kind(t.desc);return k==='Bez razloga'&&(t.cat==='gorivo'||t.cat==='izlet')?(t.cat==='izlet'?'Odmor':'Gorivo'):k};

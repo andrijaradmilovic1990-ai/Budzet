@@ -15,7 +15,7 @@ video{width:100%;border-radius:12px;margin-top:8px}
 .big{font-size:40px;font-weight:700}
 .dim{color:var(--dim);font-size:13px}
 </style></head><body>
-<h3>Skeniranje računa <span class="dim">proba, ne upisuje u budžet</span></h3>
+<h3>Skeniranje računa <span class="dim">proba 2, ne upisuje u budžet</span></h3>
 <div id="start">
 <button class="go" id="scan">Skeniraj</button>
 <label class="btn">Slikaj QR<input type="file" accept="image/*" capture="environment" id="photo" hidden></label>
@@ -68,10 +68,13 @@ $('stop').onclick=stop;
 $('scan').onclick=async()=>{
   const d=detector(); $('out').innerHTML=''; $('msg').textContent='';
   if(!d){$('msg').textContent='Ovaj pregledač ne ume da skenira. Nalepi link.';return}
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}})}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:3840},height:{ideal:2160}}})}
   catch(e){$('msg').textContent='Kamera nije dozvoljena ili ne radi.';return}
+  const t=stream.getVideoTracks()[0], cap=t.getCapabilities?t.getCapabilities():{};
+  if(cap.focusMode&&cap.focusMode.includes('continuous')) await t.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+  if(cap.zoom) await t.applyConstraints({advanced:[{zoom:Math.min(2,cap.zoom.max)}]}).catch(()=>{});
   const v=$('video'), mine=stream; v.srcObject=stream; v.hidden=$('stop').hidden=false; $('start').hidden=true; await v.play();
-  $('msg').textContent='Uperi u QR, drži 10–15 cm i ispravi papir.';
+  $('msg').textContent='Uperi u QR, drži oko 20 cm, ispravi papir i sačekaj da izoštri.';
   (async function loop(){
     if(stream!==mine)return;
     try{const c=await d.detect(v); if(c.length&&stream===mine){stop();navigator.vibrate&&navigator.vibrate(60);handle(c[0].rawValue);return}}catch(e){}
